@@ -1,10 +1,18 @@
 <?php
 
+require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/src/plant.php';
+// require_once __DIR__ . '/src/category.php';
 
-$plants = getAllPlants();
+// Récupérer les catégories depuis la base de données
+$categories = getAllCategories();
 
+// Récupérer les valeurs des filtres
+$search = trim($_GET['search'] ?? '');
+$categoryId = $_GET['category_id'] ?? '';
 
+// Récupérer les plantes filtrées
+$plants = getFilteredPlants($search, $categoryId);
 
 ?>
 
@@ -38,17 +46,64 @@ $plants = getAllPlants();
                         <p>Gérez les plantes disponibles dans votre pépinière.</p>
                     </div><a class="btn primary" href="plant-form.php">+ Ajouter une plante</a>
                 </div>
-                <div class="toolbar"><input id="search" placeholder="⌕ Rechercher une plante..."><select id="category">
+                <form method="GET" action="plants.php" class="toolbar">
+
+                    <!-- Recherche par nom -->
+                    <input
+                        type="search"
+                        name="search"
+                        placeholder="⌕ Rechercher une plante..."
+                        value="<?= htmlspecialchars($search) ?>"
+                    >
+
+                    <!-- Filtrer par catégorie -->
+                    <select name="category_id">
+
                         <option value="">Toutes les catégories</option>
-                        <option>Ornementale</option>
-                        <option>Aromatique</option>
-                        <option>Fruitier</option>
-                    </select><select>
-                        <option>Trier par : Nom</option>
-                        <option>Prix croissant</option>
-                        <option>Stock croissant</option>
-                    </select></div>
+
+                        <?php foreach ($categories as $category): ?>
+
+                            <option
+                                value="<?= $category['id'] ?>"
+                                <?= $categoryId == $category['id'] ? 'selected' : '' ?>
+                            >
+                                <?= htmlspecialchars($category['nom']) ?>
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                    <button type="submit" class="btn primary">
+                        Filtrer
+                    </button>
+
+                    <a href="plants.php" class="btn light">
+                        Réinitialiser
+                    </a>
+
+                </form>
                 <div class="panel table-wrap">
+                    <?php if (isset($_GET['success']) && $_GET['success'] === 'deleted'): ?>
+
+                        <div class="alert success">
+                            La plante a été supprimée avec succès.
+                        </div>
+
+                    <?php elseif (isset($_GET['error']) && $_GET['error'] === 'ordered'): ?>
+
+                        <div class="alert error">
+                            Impossible de supprimer cette plante :
+                            elle est déjà associée à une commande.
+                        </div>
+
+                    <?php elseif (isset($_GET['error']) && $_GET['error'] === 'notfound'): ?>
+
+                        <div class="alert error">
+                            Cette plante n'existe pas.
+                        </div>
+
+                    <?php endif; ?>
                     <table>
                         <thead>
                             <tr>
@@ -63,44 +118,63 @@ $plants = getAllPlants();
                         </thead>
                         
                     <tbody id="plantRows">
-                        <?php foreach ($plants as $plant): ?>
-                            <tr data-category="<?= htmlspecialchars($plant['categorie']) ?>">
-                                <td>
-                                    <span class="plant-icon">🌱</span>
-                                    <b><?= htmlspecialchars($plant['nom']) ?></b>
-                                </td>
 
-                                <td><?= htmlspecialchars($plant['categorie']) ?></td>
+                        <?php if (!empty($plants)): ?>
 
-                                <td>
-                                    <?= number_format($plant['prix_vente'], 2, ',', '.') ?> DH
-                                </td>
+                            <?php foreach ($plants as $plant): ?>
 
-                                <td><?= htmlspecialchars($plant['stock']) ?></td>
+                                <tr data-category="<?= htmlspecialchars($plant['categorie']) ?>">
 
-                                <td><?= htmlspecialchars($plant['seuil_alerte']) ?></td>
+                                    <td>
+                                        <span class="plant-icon">🌱</span>
+                                        <b><?= htmlspecialchars($plant['nom']) ?></b>
+                                    </td>
 
-                                <td>
-                                    <?php if ($plant['stock'] <= $plant['seuil_alerte']): ?>
-                                        <span class="pill danger">Stock critique</span>
-                                    <?php else: ?>
-                                        <span class="pill success">En stock</span>
-                                    <?php endif; ?>
-                                </td>
+                                    <td><?= htmlspecialchars($plant['categorie']) ?></td>
 
-                                <td>
-                                    <a class="action" href="plant-form.php?id=<?= (int) $plant['id'] ?>">✎</a>
+                                    <td>
+                                        <?= number_format($plant['prix_vente'], 2, ',', '.') ?> DH
+                                    </td>
 
-                                    <form action="delete-plant.php" method="POST" style="display:inline;">
-                                        <input type="hidden" name="id" value="<?= (int) $plant['id'] ?>">
-                                        <button type="submit" class="action delete"
-                                            onclick="return confirm('Voulez-vous vraiment supprimer cette plante ?')">
-                                            ♲
-                                        </button>
-                                    </form>
+                                    <td><?= htmlspecialchars($plant['stock']) ?></td>
+
+                                    <td><?= htmlspecialchars($plant['seuil_alerte']) ?></td>
+
+                                    <td>
+                                        <?php if ($plant['stock'] <= $plant['seuil_alerte']): ?>
+                                            <span class="pill danger">Stock critique</span>
+                                        <?php else: ?>
+                                            <span class="pill success">En stock</span>
+                                        <?php endif; ?>
+                                    </td>
+
+                                    <td>
+                                        <a class="action" href="plant-form.php?id=<?= (int)$plant['id'] ?>">✎</a>
+
+                                        <form action="delete-plant.php" method="POST" style="display:inline;">
+                                            <input type="hidden" name="id" value="<?= (int)$plant['id'] ?>">
+                                            <button
+                                                type="submit"
+                                                class="action delete"
+                                                onclick="return confirm('Voulez-vous vraiment supprimer cette plante ?')"
+                                            >🗑</button>
+                                        </form>
+                                    </td>
+
+                                </tr>
+
+                            <?php endforeach; ?>
+
+                        <?php else: ?>
+
+                            <tr>
+                                <td colspan="7" style="text-align:center;">
+                                    Aucune plante trouvée.
                                 </td>
                             </tr>
-                        <?php endforeach; ?>
+
+                        <?php endif; ?>
+
                     </tbody>
 
                     </table>
