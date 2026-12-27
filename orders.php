@@ -1,3 +1,11 @@
+<?php
+
+require_once __DIR__ . '/src/plant.php';
+
+$orders = getAllOrders();
+
+?>
+
 <!doctype html>
 <html lang="fr">
 
@@ -28,12 +36,14 @@
                         <p>Consultez les commandes et leur état de traitement.</p>
                     </div>
                 </div>
-                <div class="toolbar"><input placeholder="⌕ Rechercher un client ou un numéro..."><select>
+                <!-- <div class="toolbar"><input placeholder="⌕ Rechercher un client ou un numéro...">
+                    <select>
                         <option>Tous les statuts</option>
                         <option>En attente</option>
                         <option>Livrée</option>
                         <option>Annulée</option>
-                    </select></div>
+                    </select>
+                </div> -->
                 <div class="panel table-wrap">
                     <table>
                         <thead>
@@ -47,38 +57,57 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr>
-                                <td>#1008</td>
-                                <td>Ahmed El Mansouri</td>
-                                <td>20/12/2026</td>
-                                <td><span class="pill success">Livrée</span></td>
-                                <td><b>350,00 DH</b></td>
-                                <td><a class="action" href="order-detail.php">↗</a></td>
-                            </tr>
-                            <tr>
-                                <td>#1007</td>
-                                <td>Fatima Zahra</td>
-                                <td>18/12/2026</td>
-                                <td><span class="pill warning">En attente</span></td>
-                                <td><b>280,00 DH</b></td>
-                                <td><a class="action" href="order-detail.php">↗</a></td>
-                            </tr>
-                            <tr>
-                                <td>#1006</td>
-                                <td>Youssef Benali</td>
-                                <td>15/12/2026</td>
-                                <td><span class="pill success">Livrée</span></td>
-                                <td><b>420,00 DH</b></td>
-                                <td><a class="action" href="order-detail.php">↗</a></td>
-                            </tr>
-                            <tr>
-                                <td>#1005</td>
-                                <td>Soukaina Ait</td>
-                                <td>12/12/2026</td>
-                                <td><span class="pill danger">Annulée</span></td>
-                                <td><b>120,00 DH</b></td>
-                                <td><a class="action" href="order-detail.php">↗</a></td>
-                            </tr>
+                            <?php if (!empty($orders)): ?>
+
+                                <?php foreach ($orders as $order): ?>
+
+                                    <tr>
+                                        <td>#<?= htmlspecialchars($order['commande_id']) ?></td>
+
+                                        <td><?= htmlspecialchars($order['client']) ?></td>
+
+                                        <td>
+                                            <?= date('d/m/Y', strtotime($order['date_commande'])) ?>
+                                        </td>
+
+                                        <td>
+                                            <?php
+                                                $statusClass = match ($order['statut']) {
+                                                    'livrÃ©e' => 'success',
+                                                    'en attente' => 'warning',
+                                                    'annulÃ©e' => 'danger',
+                                                    default => ''
+                                                };
+                                            ?>
+
+                                            <span class="pill <?= $statusClass ?>">
+                                                <?= htmlspecialchars($order['statut']) ?>
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            <b>
+                                                <?= number_format((float)$order['total'], 2, ',', ' ') ?> DH
+                                            </b>
+                                        </td>
+
+                                        <td>
+                                            <a class="action"
+                                            href="order-detail.php?id=<?= (int)$order['commande_id'] ?>">
+                                                ↗
+                                            </a>
+                                        </td>
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            <?php else: ?>
+
+                                <tr>
+                                    <td colspan="6">Aucune commande disponible.</td>
+                                </tr>
+
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
