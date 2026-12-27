@@ -1,89 +1,119 @@
 <?php
+
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/src/plant.php';
+// require_once __DIR__ . '/src/category.php';
 
 $errors = [];
-$success = '';
 
-$nom = '';
-$categorie_id = '';
-$prix = '';
-$stock = '';
-$seuil = '';
+// Vérifier si on est en mode modification
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+
+$isEdit = $id !== null && $id !== false && $id > 0;
+
+// Valeurs par défaut
+$plant = [
+    'nom' => '',
+    'categorie_id' => '',
+    'prix_vente' => '',
+    'stock' => '',
+    'seuil_alerte' => ''
+];
 
 // Récupérer les catégories
-$stmt = $pdo->query("SELECT id, nom FROM categories ORDER BY nom ASC");
-$categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$categories = getAllCategories();
+
+// Récupérer la plante à modifier
+if ($isEdit) {
+    $existingPlant = getPlantById($id);
+
+    if (!$existingPlant) {
+        header('Location: plants.php');
+        exit;
+    }
+
+    $plant = $existingPlant;
+}
 
 // Traitement du formulaire
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $nom = trim($_POST['nom'] ?? '');
-    $categorie_id = $_POST['categorie_id'] ?? '';
-    $prix = $_POST['prix'] ?? '';
-    $stock = $_POST['stock'] ?? '';
-    $seuil = $_POST['seuil'] ?? '';
+    $plant['nom'] = trim($_POST['nom'] ?? '');
+    $plant['categorie_id'] = $_POST['categorie_id'] ?? '';
+    $plant['prix_vente'] = $_POST['prix_vente'] ?? '';
+    $plant['stock'] = $_POST['stock'] ?? '';
+    $plant['seuil_alerte'] = $_POST['seuil_alerte'] ?? '';
 
     // Validation du nom
-    if (empty($nom)) {
+    if (empty($plant['nom'])) {
         $errors['nom'] = "Le nom est obligatoire.";
-    } elseif (mb_strlen($nom) < 2 || mb_strlen($nom) > 100) {
+    } elseif (
+        mb_strlen($plant['nom']) < 2 ||
+        mb_strlen($plant['nom']) > 100
+    ) {
         $errors['nom'] = "Le nom doit contenir entre 2 et 100 caractères.";
     }
 
     // Validation catégorie
-    $categoryIds = array_column($categories, 'id');
+    $categoryIds = array_map(
+        'intval',
+        array_column($categories, 'id')
+    );
 
     if (
-        $categorie_id === '' ||
-        !in_array((int)$categorie_id, $categoryIds)
+        filter_var($plant['categorie_id'], FILTER_VALIDATE_INT) === false ||
+        !in_array((int)$plant['categorie_id'], $categoryIds, true)
     ) {
         $errors['categorie_id'] = "Veuillez choisir une catégorie valide.";
     }
 
     // Validation prix
-    if ($prix === '' || !is_numeric($prix) || $prix <= 0) {
-        $errors['prix'] = "Le prix doit être supérieur à 0.";
+    if (
+        $plant['prix_vente'] === '' ||
+        !is_numeric($plant['prix_vente']) ||
+        $plant['prix_vente'] <= 0
+    ) {
+        $errors['prix_vente'] = "Le prix doit être supérieur à 0.";
     }
 
     // Validation stock
     if (
-        $stock === '' ||
-        filter_var($stock, FILTER_VALIDATE_INT) === false ||
-        $stock < 0
+        $plant['stock'] === '' ||
+        filter_var($plant['stock'], FILTER_VALIDATE_INT) === false ||
+        $plant['stock'] < 0
     ) {
         $errors['stock'] = "Le stock doit être un entier positif ou égal à 0.";
     }
 
     // Validation seuil
     if (
-        $seuil === '' ||
-        filter_var($seuil, FILTER_VALIDATE_INT) === false ||
-        $seuil < 0
+        $plant['seuil_alerte'] === '' ||
+        filter_var($plant['seuil_alerte'], FILTER_VALIDATE_INT) === false ||
+        $plant['seuil_alerte'] < 0
     ) {
-        $errors['seuil'] = "Le seuil doit être un entier positif ou égal à 0.";
+        $errors['seuil_alerte'] = "Le seuil doit être un entier positif ou égal à 0.";
     }
 
-    // Insertion si aucune erreur
+    // Enregistrer si aucune erreur
     if (empty($errors)) {
 
-        $sql = "INSERT INTO plantes
-                (nom, prix_vente, stock, seuil_alerte, categorie_id)
-                VALUES (:nom, :prix, :stock, :seuil, :categorie_id)";
+        if ($isEdit) {
 
-        $stmt = $pdo->prepare($sql);
+            // Modification
+            updatePlant($id, $plant);
 
-        $stmt->execute([
-            'nom' => $nom,
-            'prix' => $prix,
-            'stock' => $stock,
-            'seuil' => $seuil,
-            'categorie_id' => $categorie_id
-        ]);
+        } else {
+
+            // Ajout
+            addPlant($plant);
+
+        }
 
         header('Location: plants.php?success=1');
         exit;
     }
 }
+
 ?>
 
 <!doctype html>
@@ -92,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Ajouter une plante — FloraDesk</title>
+    <title><?= $isEdit ? 'Modifier' : 'Ajouter' ?> une plante — FloraDesk</title>
     <link rel="stylesheet" href="assets/style.css">
 </head>
 
@@ -112,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <section class="content narrow">
                 <div class="page-heading">
                     <div>
-                        <h1>Nouvelle plante</h1>
+                        <h1><?= $isEdit ? 'Modifier une plante' : 'Ajouter une plante' ?></h1>
                         <p>Renseignez les informations de la plante.</p>
                     </div><a class="btn light" href="plants.php">← Retour</a>
                 </div>
@@ -129,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input
                             type="text"
                             name="nom"
-                            value="<?= htmlspecialchars($nom) ?>"
+                            value="<?= htmlspecialchars($plant['nom']) ?>"
                             minlength="2"
                             maxlength="100"
                             placeholder="Ex. : Lavande"
@@ -148,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <?php foreach ($categories as $category): ?>
                                 <option
                                     value="<?= $category['id'] ?>"
-                                    <?= $categorie_id == $category['id'] ? 'selected' : '' ?>
+                                    <?= $plant['categorie_id'] == $category['id'] ? 'selected' : '' ?>
                                 >
                                     <?= htmlspecialchars($category['nom']) ?>
                                 </option>
@@ -165,14 +195,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         Prix (DH) <em>*</em>
                         <input
                             type="number"
-                            name="prix"
-                            value="<?= htmlspecialchars($prix) ?>"
+                            name="prix_vente"
+                            value="<?= htmlspecialchars((string)$plant['prix_vente']) ?>"
                             min="0.01"
                             step="0.01"
                             placeholder="Ex. : 35.00"
                         >
                         <small class="error">
-                            <?= $errors['prix'] ?? '' ?>
+                            <?= $errors['prix_vente'] ?? '' ?>
                         </small>
                     </label>
 
@@ -182,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input
                             type="number"
                             name="stock"
-                            value="<?= htmlspecialchars($stock) ?>"
+                            value="<?= htmlspecialchars((string)$plant['stock']) ?>"
                             min="0"
                             step="1"
                             placeholder="Ex. : 15"
@@ -197,14 +227,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         Seuil d'alerte <em>*</em>
                         <input
                             type="number"
-                            name="seuil"
-                            value="<?= htmlspecialchars($seuil) ?>"
+                            name="seuil_alerte"
+                            value="<?= htmlspecialchars((string)$plant['seuil_alerte']) ?>"
                             min="0"
                             step="1"
                             placeholder="Ex. : 5"
                         >
                         <small class="error">
-                            <?= $errors['seuil'] ?? '' ?>
+                            <?= $errors['seuil_alerte'] ?? '' ?>
                         </small>
                     </label>
 
@@ -224,7 +254,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <a class="btn light" href="plants.php">Annuler</a>
 
                     <button class="btn primary" type="submit">
-                        ✓ Enregistrer
+                        ✓ <?= $isEdit ? 'Enregistrer les modifications' : 'Enregistrer' ?>
                     </button>
                 </div>
 
